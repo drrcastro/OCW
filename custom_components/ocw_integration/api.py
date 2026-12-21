@@ -197,6 +197,89 @@ class OpenCarWingsAPI:
 
         return await resp.json()
 
+    async def _async_get_optional_json(
+        self, path: str, label: str, params: dict | None = None
+    ):
+        """Fetch JSON from an optional endpoint, returning None on 403/404."""
+        kwargs = {"params": params} if params is not None else {}
+        resp = await self.async_request("GET", path, **kwargs)
+        if resp.status == 401:
+            raise AuthenticationError(f"Not authorized to fetch {label}")
+        if resp.status in (403, 404):
+            _LOGGER.debug("%s not available (%s) at %s", label, resp.status, path)
+            return None
+        if resp.status != 200:
+            text = await resp.text()
+            _LOGGER.debug("Failed to fetch %s: %s %s", label, resp.status, text)
+            raise RequestError(f"Failed fetching {label}: {resp.status}")
+        return await resp.json()
+
+    async def async_get_car_permissions(self, vin: str) -> list[dict] | None:
+        """Retrieve supported permissions for a vehicle."""
+        vin = (vin or "").strip()
+        if not vin:
+            raise RequestError("VIN missing")
+        return await self._async_get_optional_json(
+            f"/api/car/{vin}/permissions/", "car permissions"
+        )
+
+    async def async_get_probe_latest(self, vin: str) -> dict | None:
+        """Retrieve latest CRM probe snapshot for a vehicle."""
+        vin = (vin or "").strip()
+        if not vin:
+            raise RequestError("VIN missing")
+        return await self._async_get_optional_json(
+            f"/api/car/{vin}/probe/latest", "probe latest"
+        )
+
+    async def async_get_probe_lifetime(self, vin: str) -> dict | None:
+        """Retrieve lifetime CRM probe statistics for a vehicle."""
+        vin = (vin or "").strip()
+        if not vin:
+            raise RequestError("VIN missing")
+        return await self._async_get_optional_json(
+            f"/api/car/{vin}/probe/lifetime", "probe lifetime"
+        )
+
+    async def async_get_probe_monthly(
+        self, vin: str, page_size: int = 1
+    ) -> dict | None:
+        """Retrieve paginated monthly CRM probe records for a vehicle."""
+        vin = (vin or "").strip()
+        if not vin:
+            raise RequestError("VIN missing")
+        return await self._async_get_optional_json(
+            f"/api/car/{vin}/probe/monthly",
+            "probe monthly",
+            params={"page_size": page_size},
+        )
+
+    async def async_get_probe_trips(
+        self, vin: str, page_size: int = 1
+    ) -> dict | None:
+        """Retrieve paginated CRM trip records for a vehicle."""
+        vin = (vin or "").strip()
+        if not vin:
+            raise RequestError("VIN missing")
+        return await self._async_get_optional_json(
+            f"/api/car/{vin}/probe/trips",
+            "probe trips",
+            params={"page_size": page_size},
+        )
+
+    async def async_get_probe_charging_history(
+        self, vin: str, page_size: int = 1
+    ) -> dict | None:
+        """Retrieve paginated CRM charging history records for a vehicle."""
+        vin = (vin or "").strip()
+        if not vin:
+            raise RequestError("VIN missing")
+        return await self._async_get_optional_json(
+            f"/api/car/{vin}/probe/charging_history",
+            "probe charging history",
+            params={"page_size": page_size},
+        )
+
     async def async_list_timers(self, vin: str) -> list[dict]:
         resp = await self.async_request("GET", f"/api/car/{vin}/timers/")
         if resp.status != 200:

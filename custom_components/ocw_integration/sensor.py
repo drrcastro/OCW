@@ -22,11 +22,16 @@ except Exception:  # pragma: no cover
     class SensorDeviceClass:  # type: ignore
         BATTERY = "battery"
         DISTANCE = "distance"
+        DURATION = "duration"
         ENERGY = "energy"
         PRESSURE = "pressure"
+        SPEED = "speed"
         TEMPERATURE = "temperature"
+        TIMESTAMP = "timestamp"
     class SensorStateClass:  # type: ignore
         MEASUREMENT = "measurement"
+        TOTAL = "total"
+        TOTAL_INCREASING = "total_increasing"
 
 from . import DOMAIN
 
@@ -82,6 +87,122 @@ def _health_getter(key: str) -> Callable[[dict], Any]:
         health = car.get("veh_health") or {}
         return health.get(key) if isinstance(health, dict) else None
     return _get
+
+
+def _nested_getter(section: str, key: str) -> Callable[[dict], Any]:
+    """Get a value from a nested dictionary section on the car payload."""
+    def _get(car: dict):
+        block = car.get(section)
+        return block.get(key) if isinstance(block, dict) else None
+    return _get
+
+
+def _parse_ts_value(v: Any) -> datetime | None:
+    if isinstance(v, datetime):
+        return v
+    return _parse_ts(v) if isinstance(v, str) else None
+
+
+def _round_2(v: Any) -> float | None:
+    if v is None:
+        return None
+    try:
+        return round(float(v), 2)
+    except Exception:
+        return None
+
+
+def _lifetime_attributes(car: dict) -> dict[str, Any]:
+    lifetime = car.get("probe_lifetime")
+    if not isinstance(lifetime, dict):
+        return {}
+    return {
+        ATTR_ATTRIBUTION: "Data provided by OpenCARWINGS",
+        "last_updated": lifetime.get("last_updated"),
+    }
+
+
+def _monthly_attributes(car: dict) -> dict[str, Any]:
+    monthly = car.get("probe_monthly")
+    if not isinstance(monthly, dict):
+        return {}
+    return {
+        ATTR_ATTRIBUTION: "Data provided by OpenCARWINGS",
+        "start": monthly.get("start"),
+        "end": monthly.get("end"),
+        "consumed_total_wh": monthly.get("consumed_total_wh"),
+        "regen_total_wh": monthly.get("regen_total_wh"),
+        "average_accel": monthly.get("average_accel"),
+        "p_range_freq": monthly.get("p_range_freq"),
+        "r_range_freq": monthly.get("r_range_freq"),
+        "n_range_freq": monthly.get("n_range_freq"),
+        "b_range_freq": monthly.get("b_range_freq"),
+    }
+
+
+def _last_trip_attributes(car: dict) -> dict[str, Any]:
+    trip = car.get("probe_last_trip")
+    if not isinstance(trip, dict):
+        return {}
+    return {
+        ATTR_ATTRIBUTION: "Data provided by OpenCARWINGS",
+        "start_ts": trip.get("start_ts"),
+        "end_ts": trip.get("end_ts"),
+        "trip_time": trip.get("trip_time"),
+        "average_speed": trip.get("average_speed"),
+        "max_speed": trip.get("max_speed"),
+        "eco_tree_count": trip.get("eco_tree_count"),
+        "motor_consumption": trip.get("motor_consumption"),
+        "aircon_consumption": trip.get("aircon_consumption"),
+        "auxiliary_consumption": trip.get("auxiliary_consumption"),
+        "idle_consumption": trip.get("idle_consumption"),
+        "regen": trip.get("regen"),
+        "outside_temp_start": trip.get("outside_temp_start"),
+        "outside_temp_end": trip.get("outside_temp_end"),
+        "soh_start": trip.get("soh_start"),
+        "soh_end": trip.get("soh_end"),
+        "wh_energy_start": trip.get("wh_energy_start"),
+        "wh_energy_end": trip.get("wh_energy_end"),
+        "bda_avg_temp_start": trip.get("bda_avg_temp_start"),
+        "bda_avg_temp_end": trip.get("bda_avg_temp_end"),
+        "bda_avg_cell_volt_start": trip.get("bda_avg_cell_volt_start"),
+        "bda_min_cell_volt_start": trip.get("bda_min_cell_volt_start"),
+        "bda_max_cell_volt_start": trip.get("bda_max_cell_volt_start"),
+        "used_preheating": trip.get("used_preheating"),
+        "start_odometer": trip.get("start_odometer"),
+        "start_latitude": trip.get("start_latitude"),
+        "start_longitude": trip.get("start_longitude"),
+        "end_latitude": trip.get("end_latitude"),
+        "end_longitude": trip.get("end_longitude"),
+    }
+
+
+def _last_charge_attributes(car: dict) -> dict[str, Any]:
+    charge = car.get("probe_last_charge")
+    if not isinstance(charge, dict):
+        return {}
+    return {
+        ATTR_ATTRIBUTION: "Data provided by OpenCARWINGS",
+        "charging_type": charge.get("charging_type"),
+        "charging_type_label": charge.get("charging_type_label"),
+        "start_time": charge.get("start_time"),
+        "end_time": charge.get("end_time"),
+        "charge_bars_start": charge.get("charge_bars_start"),
+        "charge_bars_end": charge.get("charge_bars_end"),
+        "gids_start": charge.get("gids_start"),
+        "gids_end": charge.get("gids_end"),
+        "batt_avg_cell_volt_start": charge.get("batt_avg_cell_volt_start"),
+        "batt_min_cell_volt_start": charge.get("batt_min_cell_volt_start"),
+        "batt_max_cell_volt_start": charge.get("batt_max_cell_volt_start"),
+        "batt_avg_temp_start": charge.get("batt_avg_temp_start"),
+        "batt_min_temp_start": charge.get("batt_min_temp_start"),
+        "batt_max_temp_start": charge.get("batt_max_temp_start"),
+        "batt_avg_temp_end": charge.get("batt_avg_temp_end"),
+        "batt_min_temp_end": charge.get("batt_min_temp_end"),
+        "batt_max_temp_end": charge.get("batt_max_temp_end"),
+        "latitude": charge.get("latitude"),
+        "longitude": charge.get("longitude"),
+    }
 
 
 def _tpms_getter(position: str) -> Callable[[dict], Any]:
@@ -170,6 +291,8 @@ class CarSensorSpec:
     state_class: Optional[str] = None
     unit_of_measurement: Optional[str] = None
     icon: Optional[str] = None
+    entity_category: Optional[str] = None
+    attributes: Optional[Callable[[dict], dict[str, Any]]] = None
 
 
 def _to_int(v: Any) -> int | None:
@@ -241,6 +364,30 @@ SENSOR_ICONS = {
     "tpms_light": "mdi:tire-alert",
     "maintenance_alert": "mdi:car-wrench",
     "health_mileage": "mdi:clipboard-pulse",
+    "ac_last_started": "mdi:air-conditioner",
+    "owner_username": "mdi:account",
+    "probe_odometer": "mdi:counter",
+    "probe_phone_contacts": "mdi:contacts",
+    "probe_navi_points_saved": "mdi:map-marker-multiple",
+    "probe_last_updated": "mdi:update",
+    "probe_lifetime_consumption": "mdi:lightning-bolt",
+    "probe_lifetime_regen": "mdi:recycle",
+    "probe_lifetime_mileage": "mdi:map-marker-distance",
+    "probe_lifetime_average_speed": "mdi:speedometer",
+    "probe_lifetime_running_time": "mdi:clock-outline",
+    "probe_lifetime_aircon_usage": "mdi:air-conditioner",
+    "probe_lifetime_headlight_on_time": "mdi:car-light-high",
+    "probe_monthly_distance": "mdi:map-marker-distance",
+    "probe_monthly_trips": "mdi:car-multiple",
+    "probe_monthly_drive_time": "mdi:timer-outline",
+    "probe_monthly_average_speed": "mdi:speedometer",
+    "probe_last_trip_distance": "mdi:map-marker-path",
+    "probe_last_trip_average_speed": "mdi:speedometer",
+    "probe_last_trip_outside_temp": "mdi:thermometer",
+    "probe_last_trip_battery_temp": "mdi:thermometer-lines",
+    "probe_ac_charge_count": "mdi:ev-plug-type2",
+    "probe_qc_charge_count": "mdi:flash",
+    "probe_last_charge_energy": "mdi:battery-charging",
 }
 
 
@@ -305,6 +452,217 @@ CAR_SENSORS: list[CarSensorSpec] = [
     CarSensorSpec("tpms_light", "TPMS Warning", _health_getter("tpms_light")),
     CarSensorSpec("maintenance_alert", "Maintenance Alert", _health_getter("maintenance_alert")),
     CarSensorSpec("health_mileage", "Health Report Mileage", _health_getter("mileage"), transform=_to_float, device_class=SensorDeviceClass.DISTANCE, unit_of_measurement="km"),
+    CarSensorSpec(
+        "ac_last_started",
+        "AC Last Started",
+        _ev_getter("ac_last_started"),
+        transform=_parse_ts_value,
+        device_class=SensorDeviceClass.TIMESTAMP,
+    ),
+    CarSensorSpec(
+        "owner_username",
+        "Owner",
+        lambda car: car.get("owner_username"),
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    # Probe latest (CRMLatest)
+    CarSensorSpec(
+        "probe_odometer",
+        "Probe Odometer",
+        _nested_getter("probe_latest", "odometer"),
+        transform=_to_int,
+        device_class=SensorDeviceClass.DISTANCE,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        unit_of_measurement="km",
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    CarSensorSpec(
+        "probe_phone_contacts",
+        "Phone Contacts",
+        _nested_getter("probe_latest", "phone_contacts"),
+        transform=_to_int,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    CarSensorSpec(
+        "probe_navi_points_saved",
+        "Saved Navigation Points",
+        _nested_getter("probe_latest", "navi_points_saved"),
+        transform=_to_int,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    CarSensorSpec(
+        "probe_last_updated",
+        "Probe Last Updated",
+        _nested_getter("probe_latest", "last_updated"),
+        transform=_parse_ts_value,
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    # Probe lifetime statistics (CRMLifetime)
+    CarSensorSpec(
+        "probe_lifetime_consumption",
+        "Lifetime Energy Consumed",
+        _nested_getter("probe_lifetime", "consumption"),
+        transform=_to_kwh,
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        unit_of_measurement="kWh",
+        attributes=_lifetime_attributes,
+    ),
+    CarSensorSpec(
+        "probe_lifetime_regen",
+        "Lifetime Energy Regenerated",
+        _nested_getter("probe_lifetime", "regen"),
+        transform=_to_kwh,
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        unit_of_measurement="kWh",
+    ),
+    CarSensorSpec(
+        "probe_lifetime_mileage",
+        "Lifetime Mileage",
+        _nested_getter("probe_lifetime", "mileage"),
+        transform=_round_2,
+        device_class=SensorDeviceClass.DISTANCE,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        unit_of_measurement="km",
+    ),
+    CarSensorSpec(
+        "probe_lifetime_average_speed",
+        "Lifetime Average Speed",
+        _nested_getter("probe_lifetime", "average_speed"),
+        transform=_round_1,
+        device_class=SensorDeviceClass.SPEED,
+        state_class=SensorStateClass.MEASUREMENT,
+        unit_of_measurement="km/h",
+    ),
+    CarSensorSpec(
+        "probe_lifetime_running_time",
+        "Lifetime Running Time",
+        _nested_getter("probe_lifetime", "running_time"),
+        transform=_to_int,
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        unit_of_measurement="s",
+    ),
+    CarSensorSpec(
+        "probe_lifetime_aircon_usage",
+        "Lifetime A/C Usage",
+        _nested_getter("probe_lifetime", "aircon_usage"),
+        transform=_to_int,
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        unit_of_measurement="s",
+    ),
+    CarSensorSpec(
+        "probe_lifetime_headlight_on_time",
+        "Lifetime Headlight Usage",
+        _nested_getter("probe_lifetime", "headlight_on_time"),
+        transform=_to_int,
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        unit_of_measurement="s",
+    ),
+    # Probe latest monthly summary (CRMMonthly)
+    CarSensorSpec(
+        "probe_monthly_distance",
+        "Monthly Distance",
+        _nested_getter("probe_monthly", "distance"),
+        transform=_round_1,
+        device_class=SensorDeviceClass.DISTANCE,
+        state_class=SensorStateClass.MEASUREMENT,
+        unit_of_measurement="km",
+        attributes=_monthly_attributes,
+    ),
+    CarSensorSpec(
+        "probe_monthly_trips",
+        "Monthly Trips",
+        _nested_getter("probe_monthly", "trip_count"),
+        transform=_to_int,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    CarSensorSpec(
+        "probe_monthly_drive_time",
+        "Monthly Drive Time",
+        _nested_getter("probe_monthly", "drive_time"),
+        transform=_to_int,
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.MEASUREMENT,
+        unit_of_measurement="s",
+    ),
+    CarSensorSpec(
+        "probe_monthly_average_speed",
+        "Monthly Average Speed",
+        _nested_getter("probe_monthly", "average_speed"),
+        transform=_round_1,
+        device_class=SensorDeviceClass.SPEED,
+        state_class=SensorStateClass.MEASUREMENT,
+        unit_of_measurement="km/h",
+    ),
+    # Probe latest trip (CRMTrip)
+    CarSensorSpec(
+        "probe_last_trip_distance",
+        "Last Trip Distance",
+        _nested_getter("probe_last_trip", "distance"),
+        transform=_round_2,
+        device_class=SensorDeviceClass.DISTANCE,
+        state_class=SensorStateClass.MEASUREMENT,
+        unit_of_measurement="km",
+        attributes=_last_trip_attributes,
+    ),
+    CarSensorSpec(
+        "probe_last_trip_average_speed",
+        "Last Trip Average Speed",
+        _nested_getter("probe_last_trip", "average_speed"),
+        transform=_round_1,
+        device_class=SensorDeviceClass.SPEED,
+        state_class=SensorStateClass.MEASUREMENT,
+        unit_of_measurement="km/h",
+    ),
+    CarSensorSpec(
+        "probe_last_trip_outside_temp",
+        "Last Trip Outside Temperature",
+        _nested_getter("probe_last_trip", "outside_temp_end"),
+        transform=_round_1,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        unit_of_measurement="°C",
+    ),
+    CarSensorSpec(
+        "probe_last_trip_battery_temp",
+        "Last Trip Battery Temperature",
+        _nested_getter("probe_last_trip", "bda_avg_temp_end"),
+        transform=_round_1,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        unit_of_measurement="°C",
+    ),
+    CarSensorSpec(
+        "probe_ac_charge_count",
+        "Total AC Charges",
+        _nested_getter("probe_last_trip", "bda_number_ac_charges"),
+        transform=_to_int,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
+    CarSensorSpec(
+        "probe_qc_charge_count",
+        "Total Quick Charges",
+        _nested_getter("probe_last_trip", "bda_number_qc_charges"),
+        transform=_to_int,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
+    # Probe latest charging session (CRMChargeHistory)
+    CarSensorSpec(
+        "probe_last_charge_energy",
+        "Last Charge Energy",
+        _nested_getter("probe_last_charge", "power_consumption"),
+        transform=_round_1,
+        device_class=SensorDeviceClass.ENERGY,
+        unit_of_measurement="kWh",
+        attributes=_last_charge_attributes,
+    ),
 ]
 
 
@@ -321,6 +679,8 @@ class CarValueSensor(OpenCarwingsCarEntity, SensorEntity):
             self._attr_state_class = spec.state_class
         if spec.unit_of_measurement:
             self._attr_native_unit_of_measurement = spec.unit_of_measurement
+        if spec.entity_category:
+            self._attr_entity_category = spec.entity_category
         self._attr_icon = spec.icon or SENSOR_ICONS.get(spec.key)
 
     @property
@@ -335,6 +695,12 @@ class CarValueSensor(OpenCarwingsCarEntity, SensorEntity):
         if self._spec.transform:
             val = self._spec.transform(val)
         return val
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if not self._spec.attributes:
+            return None
+        return self._spec.attributes(self._get_car())
 
 
 # -----------------------------

@@ -92,27 +92,72 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "client": client,
     }
 
+    def _first_probe_result(payload) -> dict | None:
+        """Extract the newest record from a paginated or list probe response."""
+        if isinstance(payload, dict):
+            results = payload.get("results")
+            if isinstance(results, list) and results and isinstance(results[0], dict):
+                return results[0]
+            return None
+        if isinstance(payload, list) and payload and isinstance(payload[0], dict):
+            return payload[0]
+        return None
+
+    async def _enrich_car_with_probe(vin: str) -> dict:
+        """Fetch optional CRM probe data for a single VIN concurrently."""
+        probe_calls: list[tuple[str, object, bool]] = []
+        if hasattr(client, "async_get_probe_latest"):
+            probe_calls.append(("probe_latest", client.async_get_probe_latest(vin), False))
+        if hasattr(client, "async_get_probe_lifetime"):
+            probe_calls.append(("probe_lifetime", client.async_get_probe_lifetime(vin), False))
+        if hasattr(client, "async_get_probe_monthly"):
+            probe_calls.append(("probe_monthly", client.async_get_probe_monthly(vin, page_size=1), True))
+        if hasattr(client, "async_get_probe_trips"):
+            probe_calls.append(("probe_last_trip", client.async_get_probe_trips(vin, page_size=1), True))
+        if hasattr(client, "async_get_probe_charging_history"):
+            probe_calls.append(("probe_last_charge", client.async_get_probe_charging_history(vin, page_size=1), True))
+
+        if not probe_calls:
+            return {}
+
+        results = await asyncio.gather(
+            *(coro for _, coro, _ in probe_calls), return_exceptions=True
+        )
+        enriched: dict = {}
+        for (key, _, paginated), result in zip(probe_calls, results):
+            if isinstance(result, Exception) or result is None:
+                continue
+            item = _first_probe_result(result) if paginated else (result if isinstance(result, dict) else None)
+            if isinstance(item, dict):
+                enriched[key] = item
+        return enriched
+
     async def _enrich_cars_with_details(cars: list) -> list:
-        """Enrich lite car objects (from /api/car/) with detail fetched by VIN."""
+        """Enrich lite car objects (from /api/car/) with detail and probe data fetched by VIN."""
         if not isinstance(cars, list) or not cars:
             return cars
         if not hasattr(client, "async_get_car_by_vin"):
             return cars
 
         vins: list[str] = []
-        tasks = []
+        detail_tasks = []
+        probe_tasks = []
         for c in cars:
             if isinstance(c, dict) and c.get("vin"):
                 vin = str(c["vin"])
                 vins.append(vin)
-                tasks.append(client.async_get_car_by_vin(vin))
+                detail_tasks.append(client.async_get_car_by_vin(vin))
+                probe_tasks.append(_enrich_car_with_probe(vin))
 
-        if not tasks:
+        if not detail_tasks:
             return cars
 
-        details = await asyncio.gather(*tasks, return_exceptions=True)
+        details, probes = await asyncio.gather(
+            asyncio.gather(*detail_tasks, return_exceptions=True),
+            asyncio.gather(*probe_tasks, return_exceptions=True),
+        )
 
-        # Merge by VIN: detail wins, list fills missing fields
+        # Merge by VIN: detail wins, list fills missing fields, probe adds telemetry blocks
         by_vin: dict[str, dict] = {}
         for c in cars:
             if isinstance(c, dict) and c.get("vin"):
@@ -126,6 +171,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 continue
             vin = str(vin)
             by_vin[vin] = {**by_vin.get(vin, {}), **d}
+
+        for vin, probe_data in zip(vins, probes):
+            if isinstance(probe_data, Exception) or not isinstance(probe_data, dict) or not probe_data:
+                continue
+            by_vin[vin] = {**by_vin.get(vin, {}), **probe_data}
 
         # Preserve list order
         out: list[dict] = []

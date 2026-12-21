@@ -35,14 +35,17 @@
 
 ### 📊 Sensors (`sensor`)
 - **🔋 Battery & Range:** State of Charge (SoC), State of Charge Display, Range (A/C on / A/C off), Remaining Energy (kWh), Battery Health (SoH), Charge Bars, Capacity Bars, Available GIDs, Maximum GIDs, Battery Counter, Battery Parameter 21, Forced SOC Display, and Battery Lease Contract.
-- **⚡ Charging:** Charge Cable (`plugged` / `unplugged`), Charging status, Quick Charging, Charge Finish, Full Charge Time, Limit Charge Time, OBC 6kW time, and OBC 6kW Available.
-- **❄️ Climate & Thermal:** Cabin Temperature (°C), AC Status, Battery Heater Available, and Battery Heater Active.
-- **🚘 Vehicle State:** Status (`charging`, `running`, `ac_on`, `idle`), Running, Eco Mode, Gear (`Parked`, `Drive`, `Reverse`), Odometer (km), Last Updated, and Last Requested.
+- **⚡ Charging:** Charge Cable (`plugged` / `unplugged`), Charging status, Quick Charging, Charge Finish, Full Charge Time, Limit Charge Time, OBC 6kW time, OBC 6kW Available, Total AC Charges, Total Quick Charges, and Last Charge Energy (kWh, with session details in attributes).
+- **❄️ Climate & Thermal:** Cabin Temperature (°C), AC Status, AC Last Started, Battery Heater Available, and Battery Heater Active.
+- **🚘 Vehicle State:** Status (`charging`, `running`, `ac_on`, `idle`), Running, Eco Mode, Gear (`Parked`, `Drive`, `Reverse`), Odometer (km), Owner, Last Updated, and Last Requested.
+- **📈 Lifetime & Monthly Probe Telemetry:** Lifetime Energy Consumed (kWh), Lifetime Energy Regenerated (kWh), Lifetime Mileage (km), Lifetime Average Speed (km/h), Lifetime Running Time (s), Lifetime A/C Usage (s), Lifetime Headlight Usage (s), Monthly Distance (km, with monthly breakdown in attributes), Monthly Trips, Monthly Drive Time (s), and Monthly Average Speed (km/h).
+- **🛣️ Last Trip Telemetry:** Last Trip Distance (km, with full trip summary in attributes), Last Trip Average Speed (km/h), Last Trip Outside Temperature (°C), and Last Trip Battery Temperature (°C).
 - **🛞 Health & TPMS:** Tyre Pressure for all four wheels (FL, FR, RL, RR in kPa), TPMS Warning, Maintenance Alert, Health Report Mileage, and Diagnostic Trouble Codes (`DTCs`, with full trouble code details in attributes).
-- **📡 TCU & Connectivity:** Signal Level, Mobile Carrier, TCU Model, TCU Serial, TCU Firmware, TCU Type, TCU Version, Navigation Version, and Map Version.
+- **📡 TCU & Connectivity:** Signal Level, Mobile Carrier, TCU Model, TCU Serial, TCU Firmware, TCU Type, TCU Version, Navigation Version, Map Version, Probe Odometer, Phone Contacts, Saved Navigation Points, and Probe Last Updated.
 ### 🔌 Binary Sensors (`binary_sensor`)
 - **⚡ Power Available:** Indicates whether external charging power is available to the vehicle.
 - **⚠️ Charging Interrupted:** Alerts when an active charging session has been unexpectedly interrupted.
+- **👥 Shared Access:** Diagnostic indicator showing whether the vehicle is accessed via shared access (with permissions and window details in attributes).
 
 ### 📍 Location (`device_tracker`)
 - **🗺️ Car Location:** Tracks the vehicle's physical GPS coordinates (`latitude` / `longitude`), movement state, speed, and heading.

@@ -9,6 +9,12 @@ from homeassistant.components.binary_sensor import (
 )
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+try:
+    from homeassistant.helpers.entity import EntityCategory
+except Exception:  # pragma: no cover
+    class EntityCategory:  # type: ignore
+        DIAGNOSTIC = "diagnostic"
+
 from . import DOMAIN
 
 
@@ -70,6 +76,62 @@ class CarEVInfoBinarySensor(CoordinatorEntity, BinarySensorEntity):
         return None
 
 
+class CarSharedAccessBinarySensor(CoordinatorEntity, BinarySensorEntity):
+    """Diagnostic binary sensor indicating whether the vehicle is accessed via shared access."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, entry_id: str, car: dict[str, Any], coordinator=None) -> None:
+        if coordinator is not None:
+            CoordinatorEntity.__init__(self, coordinator)
+        self._car = car
+        self._vin = car["vin"]
+        self._attr_name = "Shared Access"
+        self._attr_unique_id = f"ocw_integration_shared_access_{self._vin}"
+        self._attr_icon = "mdi:account-multiple"
+
+    def _get_car(self) -> dict[str, Any]:
+        coordinator = getattr(self, "coordinator", None)
+        if coordinator and getattr(coordinator, "data", None):
+            for updated_car in coordinator.data:
+                if updated_car.get("vin") == self._vin:
+                    return {**self._car, **updated_car}
+        return self._car
+
+    @property
+    def device_info(self) -> dict[str, Any]:
+        car = self._get_car()
+        return {
+            "identifiers": {(DOMAIN, self._vin)},
+            "name": car.get("nickname") or car.get("model_name") or "Car",
+            "manufacturer": car.get("make") or "Nissan",
+            "model": car.get("model_name") or "Leaf",
+        }
+
+    @property
+    def is_on(self) -> bool:
+        return isinstance(self._get_car().get("shared_access"), dict)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        car = self._get_car()
+        shared = car.get("shared_access")
+        attrs: dict[str, Any] = {}
+        if car.get("owner_username") is not None:
+            attrs["owner_username"] = car.get("owner_username")
+        if isinstance(shared, dict):
+            attrs.update(
+                {
+                    "id": shared.get("id"),
+                    "access_start": shared.get("access_start"),
+                    "access_end": shared.get("access_end"),
+                    "admin_access": shared.get("admin_access"),
+                    "permissions": shared.get("permissions"),
+                }
+            )
+        return attrs
+
+
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     """Set up per-car EV state binary sensors."""
     data = hass.data.get(DOMAIN, {}).get(entry.entry_id, {})
@@ -80,7 +142,7 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
         else data.get("cars", [])
     )
 
-    entities: list[CarEVInfoBinarySensor] = []
+    entities: list[BinarySensorEntity] = []
     for car in cars:
         if not car.get("vin"):
             continue
@@ -100,6 +162,11 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
                     "charging_interrupted",
                     "Charging Interrupted",
                     BinarySensorDeviceClass.PROBLEM,
+                    coordinator,
+                ),
+                CarSharedAccessBinarySensor(
+                    entry.entry_id,
+                    car,
                     coordinator,
                 ),
             )
